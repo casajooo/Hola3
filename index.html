@@ -1,43 +1,108 @@
- <!DOCTYPE html>
-
-<html>
+<!doctype html>
+<html lang="es">
 <head>
-  <meta http-equiv="CONTENT-TYPE" content="text/html; charset=UTF-8">
-  <link rel="stylesheet" href="styles/style.css"/>
-  <title>index</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Alarma para las escondidas</title>
+<meta name="claude:search" content="Temporizador para jugar a las escondidas que hace sonar una alarma fuerte cada cierto tiempo. Se elige cuántos minutos y segundos y el tipo de sonido. Cuenta regresiva grande.">
+<style>
+:root{color-scheme:dark;--fondo:#000;--texto:#a8a29a;--caja:#111;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+body{margin:0;background:var(--fondo);color:var(--texto);font-family:system-ui,sans-serif;text-align:center}
+main{max-width:420px;margin:auto;padding:24px 16px}
+h1{font-size:1.6rem}
+#reloj{font-size:clamp(4rem,28vw,8rem);font-weight:800;font-variant-numeric:tabular-nums;margin:16px 0}
+label{display:inline-block;margin:6px;font-weight:600}
+input,select,button{font:inherit;color:var(--texto);background:var(--caja);border:2px solid var(--texto);border-radius:8px;padding:10px}
+input{width:4.5em;text-align:center}
+button{width:100%;margin-top:12px;font-weight:700;cursor:pointer}
+#empezar{font-size:1.5rem;background:var(--texto);color:var(--fondo)}
+</style>
 </head>
-
 <body>
-  <style>
-  body {
-  background-image: url("https://i.pinimg.com/originals/d3/ae/29/d3ae29daa9a9d630df6bbf5eefb3386e.gif");
-background-size: cover;
-background-position: center;
-background-repeat: no-repeat;
+<main>
+<h1>Alarma para las escondidas</h1>
+<label>Minutos <input id="min" type="number" min="0" value="1" inputmode="numeric"></label>
+<label>Segundos <input id="seg" type="number" min="0" max="59" value="0" inputmode="numeric"></label><br>
+<div id="reloj">01:00</div>
+<button id="empezar">Empezar</button>
+<button id="probar">Probar sonido</button>
+<p>Sube el volumen al máximo, quita el modo silencio y deja esta pantalla abierta.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let ctx,salida,fin=0,intervalo=0,candado;
 
+function preparar(){
+  if(!ctx){
+    ctx=new (window.AudioContext||window.webkitAudioContext)();
+    salida=ctx.createDynamicsCompressor();
+    salida.connect(ctx.destination);
   }
-  
-  </style>
-  <center>
-<br>
-<br>
-  <h2 style="text-align: center;">
-    Para mi unico Amor
-  </h2>
-  <h4>Querida Aly:</h4>
-  Esta mañana amaneciste muy bella.<br>
-  Y aun que no te haya visto aun, lo se perfectamente<br>
-  Por que eres igual que el sol que ilumina las mañanas<br>
-  Sutil, linda y magica, hay algo en ti que encanta <br>
-  Aun que, pudiera decir que no hay una cosa que me disguste <br>
-  Despierto cada mañana feliz, por que es otro dia mas en el cual amarte <br>
-  Hoy como siempre desde hace ya casi 3 años, te deseo el mejor dia del mundo <br>
-  Y si no lo tienes, no te preocupes, lo fabricare solo para ti<br>
-    Te amo mi lindo Pastelito.<br>
-    <br>
-    <h4> -Tu eterno enamorado.</h4>
-    <img src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcS06qY4OXEfg6by2XzVVbkIsbP9GcS90tA7CFOCgdW_HnTjdFtSXjds-JuB&s=10" alt="Tu y Yo" width="350" height="300">
+  ctx.resume();
+}
+// "yu" corto y "juuu" largo y agudo, imitando una voz
+function silaba(inicio,dura,tonos,boca){
+  const t=ctx.currentTime+inicio,o=ctx.createOscillator(),g=ctx.createGain();
+  o.type="sawtooth";
+  o.frequency.setValueAtTime(tonos[0],t);
+  o.frequency.exponentialRampToValueAtTime(tonos[1],t+dura*.3);
+  o.frequency.exponentialRampToValueAtTime(tonos[2],t+dura);
+  g.gain.setValueAtTime(0,t);
+  g.gain.linearRampToValueAtTime(5,t+.05);
+  g.gain.setValueAtTime(5,t+dura-.1);
+  g.gain.linearRampToValueAtTime(0,t+dura);
+  boca.forEach(([de,a])=>{
+    const f=ctx.createBiquadFilter();
+    f.type="bandpass";f.Q.value=5;
+    f.frequency.setValueAtTime(de,t);
+    f.frequency.linearRampToValueAtTime(a,t+.15);
+    o.connect(f).connect(g);
+  });
+  g.connect(salida);
+  o.start(t);o.stop(t+dura);
+}
+function sonar(){
+  preparar();
+  silaba(0,.3,[400,520,520],[[300,400],[2300,900]]);
+  silaba(.38,1.4,[600,950,800],[[450,800],[900,1100]]);
+}
+function duracion(){
+  return Math.max(0,Math.floor(+$("min").value||0))*60+Math.max(0,Math.floor(+$("seg").value||0));
+}
+function mostrar(s){
+  $("reloj").textContent=String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");
+}
+function revisar(){
+  if(Date.now()>=fin){
+    sonar();
+    fin=Date.now()+duracion()*1000;
+  }
+  mostrar(Math.ceil((fin-Date.now())/1000));
+}
+async function despierta(){
+  try{candado=await navigator.wakeLock.request("screen")}catch(e){}
+}
+function bloquear(v){["min","seg"].forEach(i=>$(i).disabled=v)}
 
-  </center>
+$("empezar").onclick=()=>{
+  if(intervalo){
+    clearInterval(intervalo);intervalo=0;
+    if(candado)candado.release().catch(()=>{});
+    $("empezar").textContent="Empezar";
+    bloquear(false);mostrar(duracion());
+    return;
+  }
+  if(duracion()<5){alerta();return}
+  preparar();despierta();bloquear(true);
+  fin=Date.now()+duracion()*1000;
+  intervalo=setInterval(revisar,200);
+  $("empezar").textContent="Detener";
+  revisar();
+};
+function alerta(){$("reloj").textContent="Mín. 5 s"}
+$("probar").onclick=sonar;
+$("min").oninput=$("seg").oninput=()=>mostrar(duracion());
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&intervalo){ctx.resume();despierta()}});
+</script>
 </body>
 </html>
